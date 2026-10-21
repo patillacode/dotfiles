@@ -50,7 +50,8 @@ is thin or unrelated to anything postable, say so and ask what the post should b
 
 ## 5. Make the visuals
 Work in the scratchpad dir, copy finals to `$BLOG/_resources/`.
-File names: `<post-slug>-<what>.svg|png`, lowercase-kebab, **no spaces**, flat (no subfolders).
+One folder per post: `$BLOG/_resources/<post-slug>/` (slug as in step 7, no spaces), files inside named
+`<what>.svg|png`, lowercase-kebab, no spaces (e.g. `_resources/nginx-never-saw-it/paths.svg`).
 
 - **SVG** (default for diagrams, flows, sketches): hand-written, self-contained, no scripts or external
   refs/fonts. An SVG shown via `<img>` does **not** inherit page colours, and the site has several
@@ -67,8 +68,8 @@ The site renders CommonMark + tables + strikethrough + syntax-highlighted fences
 - Frontmatter first, body after. **No `# H1`** (the title comes from `title`). Use `##`/`###`.
 - OK: paragraphs, lists, `> quotes`, **bold**, *italic*, `code`, ~~strike~~, tables, `[text](url)`,
   fenced code **with a language tag** (` ```bash `), images `![alt](_resources/file.svg)`.
-- Images must be written exactly `_resources/<file>` (not `./_resources`, not absolute) so both Obsidian
-  and the site resolve them.
+- Images must be written `_resources/<post-slug>/<file>` (relative, no spaces in the path) so both
+  Obsidian and the site resolve them.
 - NOT supported (renders as junk): `[[wikilinks]]`, callouts `> [!note]`, footnotes, task lists `- [ ]`,
   math, Mermaid, bare-URL autolinking, HTML. Use SVG instead of Mermaid.
 - Redact secrets in snippets and screenshots (API keys, tokens, passwords, private keys) as
@@ -110,6 +111,6 @@ Before writing, run the checks:
   same slug wins over this one, so pick a different title.
 - Target `$BLOG/<Title Case Name>.md` must not already exist (ask before touching an existing file).
 
-Then `mkdir -p $BLOG/_resources`, write the images and the note. Skip `_index.md`: the site is the index.
+Then `mkdir -p $BLOG/_resources/<post-slug>`, write the images and the note. Skip `_index.md`: the site is the index.
 Finish with: path, image files, and "Review it in Obsidian, then set `publish: true`; the site picks it up
 within ~10 minutes of syncthing delivering it."
