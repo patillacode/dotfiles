@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://gitlab.com; base-uri 'none'; form-action 'none'">
 <title>Code review</title>
 <style>
 :root {
@@ -51,6 +52,15 @@ h1 { font-size: 1.9rem; line-height: 1.2; font-weight: 650; margin: 0 0 0.5rem; 
 .counts .could strong { color: var(--could); }
 .copy-all { width: 100%; padding: 0.6rem 0.8rem; border-radius: 8px; border: 0; font-weight: 600; background: var(--accent); color: var(--accent-ink); }
 .copy-all:disabled { opacity: 0.45; cursor: default; }
+.copy-all.secondary { background: var(--panel); color: var(--ink); border: 1px solid var(--line); margin-top: 0.5rem; }
+.hint { color: var(--muted); font-size: 0.84rem; margin: 0.45rem 0 0; }
+.hint.err, .post-status.err { color: var(--must); }
+.btn.primary { background: var(--accent); color: var(--accent-ink); border-color: transparent; font-weight: 600; }
+.btn:disabled { opacity: 0.5; cursor: default; }
+.card.posted { border-left-color: var(--accent); border-left-style: solid; }
+.posted-tag { font-size: 0.88rem; font-weight: 600; color: var(--accent); }
+.post-status { flex-basis: 100%; margin: 0; font-size: 0.86rem; color: var(--muted); }
+.plus { color: var(--muted); font-size: 0.84rem; margin: 0.3rem 0 0; }
 .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--panel); }
 .seg button { border: 0; background: none; padding: 0.35rem 0.85rem; font-size: 0.88rem; }
 .seg button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
@@ -137,7 +147,16 @@ F.forEach(f => {
   f.original = f.comment || "";
   f.comment = typeof s.comment === "string" ? s.comment : f.original;
   f.post = s.post !== false;
+  f.posted = s.posted || null;
 });
+
+// Posting to GitLab: only when the report came from an MR (the skill sets R.gl and R.mr).
+const GL = R.gl && R.mr ? R.gl : null;
+const API = "https://gitlab.com/api/v4";
+const TOKEN_KEY = "review:gl-token";
+let auth = null;
+try { auth = JSON.parse(localStorage.getItem(TOKEN_KEY) || "null"); } catch (e) {}
+const FENCE = "`".repeat(3);
 
 const off = { kind: new Set(), axis: new Set(), source: new Set() };
 let query = "", view = "list";
@@ -199,8 +218,11 @@ function renderRail() {
       </div>
     </section>
     <section>
-      <button class="copy-all" id="copyAll"></button>
+      ${GL ? `<button class="copy-all" id="postAll"></button>` : ""}
+      <button class="copy-all${GL ? " secondary" : ""}" id="copyAll"></button>
+      <p class="hint" id="bulkStatus" role="status"></p>
     </section>
+    ${glSection()}
     <section><h2>View</h2>
       <div class="seg">
         <button data-view="list" aria-pressed="${view === "list"}">List</button>
@@ -214,11 +236,27 @@ function renderRail() {
   updatePostCount();
 }
 
+function glSection() {
+  if (!GL) return "";
+  if (auth) return `<section><h2>GitLab</h2><p class="hint" style="margin-top:0">Posting as <b>${esc(auth.user || "your token")}</b> to !${esc(R.mr.iid)}.</p><button class="link" data-act="forget">Remove token</button></section>`;
+  return `<section><h2>GitLab</h2>
+    <input class="search" id="tok" type="password" autocomplete="off" aria-label="GitLab personal access token" placeholder="Personal access token">
+    <button class="btn" data-act="savetok" style="margin-top:0.5rem">Save token</button>
+    <p class="hint" id="tokmsg" role="status">Scope <code>api</code>. Stays in this browser. Use a token that expires.</p></section>`;
+}
+
 function updatePostCount() {
-  const b = $("copyAll"); if (!b) return;
-  const n = count(F, f => f.post);
-  b.textContent = n ? `Copy ${plural(n, n === 1 ? "comment" : "comments")} to post` : "Nothing marked to post";
-  b.disabled = !n;
+  const n = count(F, f => f.post && !f.posted);
+  const c = $("copyAll");
+  if (c) {
+    c.textContent = n ? `Copy ${plural(n, n === 1 ? "comment" : "comments")}` : "Nothing included to copy";
+    c.disabled = !n;
+  }
+  const p = $("postAll");
+  if (p) {
+    p.textContent = n ? `Post ${n} included to the MR` : "Nothing included to post";
+    p.disabled = !n || bulkBusy;
+  }
 }
 
 function card(f) {
@@ -227,8 +265,13 @@ function card(f) {
   const place = f.link ? `<a class="loc" href="${esc(f.link)}" target="_blank" rel="noopener">${esc(loc(f))}</a>` : `<span class="loc">${esc(loc(f))}</span>`;
   const change = f.change && f.change.code
     ? `<pre><code class="language-${esc(f.change.lang || "none")}">${esc(f.change.code)}</code></pre>` : "";
+  const posted = !!f.posted;
+  const mrBtn = !GL ? "" : posted
+    ? `<a class="posted-tag" href="${esc(f.posted.url)}" target="_blank" rel="noopener">Posted to the MR ↗</a>`
+    : `<button class="btn primary" data-act="mr"${f.busy ? " disabled" : ""}>${f.busy ? "Posting…" : "Post to MR"}</button>`;
+  const plus = f.suggest && f.change ? `<p class="plus">A suggested change is added when you copy or post.</p>` : "";
   return `
-  <article class="card ${f.kind === "MUST FIX" ? "must" : "could"}${f.post ? "" : " skip"}${f.comment !== f.original ? " edited" : ""}" data-id="${esc(f.id)}">
+  <article class="card ${f.kind === "MUST FIX" ? "must" : "could"}${f.post ? "" : " skip"}${f.comment !== f.original ? " edited" : ""}${posted ? " posted" : ""}${f.open ? " open" : ""}" data-id="${esc(f.id)}">
     <div class="card-head">
       <span class="kind">${f.kind === "MUST FIX" ? "Must fix" : "Could fix"}</span>
       <span class="axis">${icon} ${esc(f.axis)}</span>${src}
@@ -236,16 +279,18 @@ function card(f) {
       <h3>${esc(f.title)}</h3>
       ${place}
     </div>
-    <div class="note"><textarea aria-label="Comment for ${esc(f.id)}" rows="3" data-note>${esc(f.comment)}</textarea></div>
+    <div class="note"><textarea aria-label="Comment for ${esc(f.id)}" rows="3" data-note${posted ? " readonly" : ""}>${esc(f.comment)}</textarea>${plus}</div>
     <div class="actions">
-      <div class="seg" role="group" aria-label="Post or skip">
-        <button data-act="post" aria-pressed="${f.post}">Post</button>
-        <button data-act="skip" aria-pressed="${!f.post}">Skip</button>
+      <div class="seg" role="group" aria-label="Include or skip">
+        <button data-act="post" aria-pressed="${f.post}"${posted ? " disabled" : ""}>Include</button>
+        <button data-act="skip" aria-pressed="${!f.post}"${posted ? " disabled" : ""}>Skip</button>
       </div>
+      ${mrBtn}
       <button class="btn" data-act="copy">Copy</button>
-      <button class="link reset" data-act="reset">Reset comment</button>
+      ${posted ? "" : `<button class="link reset" data-act="reset">Reset comment</button>`}
       <span class="spacer"></span>
-      <button class="link" data-act="details" aria-expanded="false">Details</button>
+      <button class="link" data-act="details" aria-expanded="${!!f.open}">${f.open ? "Hide details" : "Details"}</button>
+      ${f.status ? `<p class="post-status err" role="alert">${esc(f.status)}</p>` : ""}
     </div>
     <div class="details">
       <dl><dt>What</dt><dd>${esc(f.what)}</dd><dt>Why</dt><dd>${esc(f.why)}</dd><dt>Fix</dt><dd>${esc(f.fix)}</dd></dl>
@@ -272,7 +317,6 @@ function renderList() {
     list.innerHTML = vis.map(card).join("");
   }
   list.querySelectorAll("textarea").forEach(autosize);
-  if (window.Prism) Prism.highlightAllUnder(list);
 }
 
 function renderAsides() {
@@ -285,9 +329,122 @@ function renderAsides() {
 function autosize(ta) { ta.style.height = "auto"; ta.style.height = ta.scrollHeight + 2 + "px"; }
 const byId = id => F.find(f => f.id === id);
 const entry = f => (saved[f.id] = saved[f.id] || {});
+let bulkBusy = false;
+
+// The suggestion fence counts lines from the line the comment sits on. Pasted on the first line it is -0+N,
+// posted by the button (anchored on the last line) it is -N+0.
+function suggestion(f, mode) {
+  if (!f.suggest || !f.change || !f.change.code) return "";
+  const n = Math.max(0, (f.end || f.start) - f.start);
+  return `\n\n${FENCE}suggestion:${mode === "post" ? `-${n}+0` : `-0+${n}`}\n${f.change.code.replace(/\n$/, "")}\n${FENCE}`;
+}
+const pasteText = f => f.comment + suggestion(f, "paste");
+
+function postBody(f, general) {
+  let b = f.comment + suggestion(f, "post");
+  if (general && f.file) b = `**Code outside the diff:** \`${loc(f)}\`\n\n` + b;
+  b += `\n\n<!-- axis-review ${GL.head} ${f.id} -->`;
+  return b.replace(/^\//gm, "​/");
+}
+
+class PostError extends Error { constructor(msg, kind) { super(msg); this.kind = kind; } }
+
+async function gl(method, path, body) {
+  const r = await fetch(API + path, {
+    method,
+    headers: Object.assign({ "PRIVATE-TOKEN": auth.token }, body ? { "Content-Type": "application/json" } : {}),
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  let json = null; try { json = await r.json(); } catch (e) {}
+  return { ok: r.ok, status: r.status, json };
+}
+
+async function postOne(f) {
+  if (!auth) throw new PostError("Add a GitLab token first.", "auth");
+  const mrPath = `/projects/${GL.project}/merge_requests/${R.mr.iid}`;
+  let mr;
+  try { mr = await gl("GET", mrPath); } catch (e) { throw new PostError("Could not reach gitlab.com.", "fatal"); }
+  if (mr.status === 401) throw new PostError("GitLab rejected the token. Remove it and paste a new one.", "auth");
+  if (!mr.ok) throw new PostError(`Could not read the MR (${mr.status}). Check that the token can access it.`, "fatal");
+  if (mr.json.state !== "opened") throw new PostError(`The MR is ${mr.json.state}.`, "fatal");
+  if (mr.json.sha !== GL.head) throw new PostError(`The MR head moved to ${String(mr.json.sha).slice(0, 8)}. Run /review again.`, "fatal");
+  const url = `${mrPath}/discussions`;
+  let res;
+  try {
+    res = await gl("POST", url, Object.assign({ body: postBody(f, !f.position) }, f.position ? { position: f.position } : {}));
+    if (res.status === 400 && f.position) res = await gl("POST", url, { body: postBody(f, true) });
+  } catch (e) { throw new PostError("Could not reach gitlab.com.", "fatal"); }
+  if (!res.ok) {
+    const detail = res.json && (res.json.message || res.json.error);
+    throw new PostError(`GitLab refused it (${res.status}${detail ? ": " + (typeof detail === "string" ? detail : JSON.stringify(detail)) : ""}).`, res.status === 401 ? "auth" : "item");
+  }
+  const note = res.json && res.json.notes && res.json.notes[0];
+  return `${R.mr.url}#note_${note ? note.id : ""}`;
+}
+
+function refreshCard(f) {
+  const el = document.querySelector(`.card[data-id="${CSS.escape(f.id)}"]`);
+  if (!el) return;
+  el.outerHTML = card(f);
+  const fresh = document.querySelector(`.card[data-id="${CSS.escape(f.id)}"] textarea`);
+  if (fresh) autosize(fresh);
+}
+
+async function postAndRecord(f) {
+  f.busy = true; f.status = ""; refreshCard(f);
+  try {
+    const url = await postOne(f);
+    f.posted = { url }; entry(f).posted = f.posted; persist();
+  } catch (e) {
+    f.status = e.message;
+    f.busy = false; refreshCard(f); updatePostCount();
+    throw e;
+  }
+  f.busy = false; refreshCard(f); updatePostCount();
+}
+
+async function postMarked() {
+  const todo = F.filter(f => f.post && !f.posted);
+  if (!todo.length || bulkBusy) return;
+  if (!auth) { $("bulkStatus").textContent = "Add a GitLab token first."; $("bulkStatus").className = "hint err"; return; }
+  if (!confirm(`Post ${todo.length} ${todo.length === 1 ? "comment" : "comments"} to !${R.mr.iid} as ${auth.user || "your token"}?`)) return;
+  bulkBusy = true; updatePostCount();
+  const status = $("bulkStatus"); status.className = "hint";
+  let done = 0, failed = 0, stopped = "";
+  for (const f of todo) {
+    status.textContent = `Posting ${done + failed + 1} of ${todo.length}…`;
+    try { await postAndRecord(f); done++; }
+    catch (e) { failed++; if (e.kind !== "item") { stopped = e.message; break; } }
+  }
+  bulkBusy = false; updatePostCount();
+  status.className = failed ? "hint err" : "hint";
+  status.textContent = `Posted ${done} of ${todo.length}.` + (stopped ? ` Stopped: ${stopped}` : failed ? ` ${failed} failed, see the cards.` : "");
+}
+
+async function saveToken() {
+  const input = $("tok"), msg = $("tokmsg"), token = input.value.trim();
+  if (!token) return;
+  msg.className = "hint"; msg.textContent = "Checking the token…";
+  try {
+    const r = await fetch(API + "/user", { headers: { "PRIVATE-TOKEN": token } });
+    if (!r.ok) throw new Error(r.status === 401 ? "GitLab rejected that token." : `GitLab answered ${r.status}.`);
+    const u = await r.json();
+    auth = { token, user: u.username };
+    try { localStorage.setItem(TOKEN_KEY, JSON.stringify(auth)); } catch (e) {}
+    renderRail(); renderList();
+  } catch (e) {
+    msg.className = "hint err"; msg.textContent = e.message === "Failed to fetch" ? "Could not reach gitlab.com." : e.message;
+  }
+}
 
 document.addEventListener("click", e => {
   const t = e.target.closest("button"); if (!t) return;
+  if (t.id === "postAll") { postMarked(); return; }
+  if (t.dataset.act === "savetok") { saveToken(); return; }
+  if (t.dataset.act === "forget") {
+    auth = null; try { localStorage.removeItem(TOKEN_KEY); } catch (e) {}
+    renderRail(); return;
+  }
   if (t.dataset.chip) {
     const set = off[t.dataset.chip], k = t.dataset.key;
     set.has(k) ? set.delete(k) : set.add(k);
@@ -295,7 +452,7 @@ document.addEventListener("click", e => {
   }
   if (t.dataset.view) { view = t.dataset.view; renderRail(); renderList(); return; }
   if (t.id === "copyAll") {
-    const text = F.filter(f => f.post).map(f => `${loc(f)}\n${f.comment}`).join("\n\n");
+    const text = F.filter(f => f.post && !f.posted).map(f => `${loc(f)}\n${pasteText(f)}`).join("\n\n");
     copyText(text, t, "Copied"); return;
   }
   const act = t.dataset.act; if (!act) return;
@@ -307,8 +464,9 @@ document.addEventListener("click", e => {
     cardEl.classList.toggle("skip", !f.post);
     cardEl.querySelectorAll('[data-act="post"],[data-act="skip"]').forEach(b => b.setAttribute("aria-pressed", (b.dataset.act === "post") === f.post));
     updatePostCount();
-  } else if (act === "copy") copyText(f.comment, t);
-  else if (act === "details") { const open = cardEl.classList.toggle("open"); t.setAttribute("aria-expanded", open); t.textContent = open ? "Hide details" : "Details"; if (open && window.Prism) Prism.highlightAllUnder(cardEl); }
+  } else if (act === "copy") copyText(pasteText(f), t);
+  else if (act === "mr") { if (!auth) { f.status = "Add a GitLab token first."; refreshCard(f); } else postAndRecord(f).catch(() => {}); }
+  else if (act === "details") { f.open = cardEl.classList.toggle("open"); t.setAttribute("aria-expanded", f.open); t.textContent = f.open ? "Hide details" : "Details"; }
   else if (act === "reset") {
     f.comment = f.original; delete entry(f).comment; persist();
     const ta = cardEl.querySelector("textarea"); ta.value = f.comment; autosize(ta); cardEl.classList.remove("edited");
@@ -327,16 +485,6 @@ document.addEventListener("input", e => {
 window.addEventListener("resize", () => document.querySelectorAll("textarea[data-note]").forEach(autosize));
 
 renderHeader(); renderRail(); renderList(); renderAsides();
-
-// Syntax highlighting is optional: loaded after first paint so a slow or missing network never blocks the report.
-(function loadPrism() {
-  const base = "https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/";
-  const css = document.createElement("link");
-  css.rel = "stylesheet"; css.href = base + "themes/prism-tomorrow.min.css";
-  document.head.appendChild(css);
-  const add = (src, next) => { const s = document.createElement("script"); s.src = src; s.onload = next; document.head.appendChild(s); };
-  add(base + "prism.min.js", () => add(base + "plugins/autoloader/prism-autoloader.min.js", () => Prism.highlightAllUnder(document.body)));
-})();
 </script>
 </body>
 </html>

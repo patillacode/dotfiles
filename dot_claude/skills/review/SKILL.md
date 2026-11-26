@@ -1,6 +1,6 @@
 ---
 name: review
-description: "/review [branch | MR iid | MR URL] [--high|--max] [--spec <ticket>]: golden-path review of a branch or MR, plus CodeRabbit, shown as compact cards with copy/paste comments in my voice and an interactive HTML report. Never posts."
+description: "/review [branch | MR iid | MR URL] [--high|--max] [--spec <ticket>]: golden-path review of a branch or MR, plus CodeRabbit, shown as compact cards with copy/paste comments in my voice and an interactive HTML report with Post to MR buttons. The skill itself never posts."
 ---
 
 # Review
@@ -9,8 +9,8 @@ A digest layer over `/golden-path:review`. golden-path (axis-review) finds and c
 problems. This skill adds CodeRabbit, challenges its findings the same way, then renders
 everything as short cards with comments I can paste into the MR.
 
-Never edit code, never create tickets, never post to the MR. If `--comment` was typed, drop it
-and say so in one line.
+Never edit code, never create tickets, never post to the MR from the terminal. Only the buttons
+in the HTML report post, on my click. If `--comment` was typed, drop it and say so in one line.
 
 ## 1. Target
 
@@ -73,9 +73,8 @@ Read `~/assistant/context/style.md` once. For each kept finding, write one `comm
 - Name the concrete thing in the code first, then what it costs, then one ask.
 - MUST FIX: plain about what breaks. COULD FIX: a proposal, and say it is fine to decline.
 - No opener twice in one report.
-- A finding with a `change` block gets a suggestion block under the comment, so it applies in
-  one click when pasted on the first line:
-  ```` ```suggestion:-0+<end-start> ```` then the replacement lines.
+- Leave suggestion blocks out of `comment`. The HTML report adds one from `change` when it
+  copies or posts.
 
 ## 5. Output
 
@@ -114,22 +113,45 @@ In this order:
 
 ## 6. HTML report
 
+**Anchor each finding (MR scope only).** The Post to MR buttons need each finding's diff
+position. With the MR's `project_id` and `diff_refs` that axis-review step 1 read, run, for each
+finding, from the axis-review directory:
+
+```bash
+python3 <axis-review dir>/scripts/anchor.py -C "<ROOT>" "<base_sha>" "<start_sha>" "<head_sha>" \
+  "<path>" <start> <end> <scratchpad>/body.md
+```
+
+`body.md` holds any text. Use `--old` for an `at` ending in `(base)` and `--file` for an
+`at: <path> (file)`, as axis-review `posting.md` step 2 says.
+
+- Exit 0: `position` is the `position` object of the output. When stderr says `clamped A-B`,
+  set `start` and `end` to A and B.
+- Exit 3, a `commit` finding or a `description` finding: `position` is `null`. The page then
+  posts a general note.
+- `suggest` is true only when the finding has `change`, its `at` names head-side lines, and the
+  span was not clamped.
+- `link` is `<mr url>/diffs#<position.line_range.start.line_code>`. With no line range, use
+  `<mr url>/diffs#<sha1 of the file path>` (`printf %s "<path>" | shasum | cut -d' ' -f1`).
+
 Write the report as JSON to `<scratchpad>/report.json`:
 
 ```
 { "title": "Code review: <branch>", "branch": "<branch>", "tier": "<tier>",
   "date": "<YYYY-MM-DD>", "mr": { "iid": 0, "url": "<mr web url>" } | null,
+  "gl": { "project": <project_id>, "head": "<full head sha>" } | null,
   "headSha": "<short>", "baseSha": "<short>", "change": "<Change section>",
   "findings": [{ "id", "axis", "kind": "MUST FIX"|"COULD FIX",
     "source": "axis-review"|"coderabbit"|"both", "title", "file", "start", "end",
     "what", "why", "fix", "change": { "code", "lang" } | null,
-    "challenged", "comment", "link" }],
+    "challenged", "comment", "link", "position": { ... } | null, "suggest": true|false }],
   "untested": [{ "at", "text" }], "dropped": [{ "id", "verdict", "text" }] }
 ```
 
-`axis` is the label without its icon (`Correctness`). `comment` is the plain comment with its
-suggestion block, no `>` quote. `link` is `<mr url>/diffs#<sha1 of file path>`
-(`printf %s "<path>" | shasum | cut -d' ' -f1`), or null without an MR.
+`axis` is the label without its icon (`Correctness`). `comment` is the plain comment, no `>`
+quote and no suggestion block. Without an MR, `mr` and `gl` are null, `position` and `link` are
+null, and the report shows no posting buttons. The buttons post to `gitlab.com` only, with a
+personal access token (scope `api`) that I paste into the report once.
 
 Fill the template, with `SAFE_BRANCH` = the branch with `/` replaced by `-`:
 
