@@ -109,7 +109,7 @@ In this order:
    the full block.
 5. The summary line:
    `Review complete · <tier> · N findings (H must fix, C could fix) · !<iid> at <head sha> vs <base sha> · CodeRabbit <n | skipped: reason>`
-   then axis-review's line naming the worktree path, if it made one.
+   Step 7 adds the worktree outcome on its own line.
 
 ## 6. HTML report
 
@@ -167,3 +167,16 @@ open ~/assistant/reviews/<SAFE_BRANCH>.html
 ```
 
 Print `HTML report: ~/assistant/reviews/<SAFE_BRANCH>.html`.
+
+## 7. Clean up
+
+Remove the worktree axis-review made, after everything above is done. It exists only when `ROOT`
+is `<repo>/.worktrees/axis-review-<iid>`. When `ROOT` is my own checkout, leave it alone.
+
+```bash
+[ "$(git -C "<ROOT>" rev-parse HEAD)" = "<head_sha>" ] && git -C "<REPO>" worktree remove "<ROOT>"
+```
+
+Never use `--force`. If the check or the removal fails (extra commits, uncommitted work), keep
+the worktree and print its path on one line. On success print `Removed worktree <ROOT>`, and
+add that `fix <id>` needs a new run, since it applied its changes in that worktree.
