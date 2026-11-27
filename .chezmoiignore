@@ -85,11 +85,9 @@ docs/
 .claude/commands/resolve-code-review.md
 .claude/commands/assistant-help.md
 {{ end -}}
-# ─── server-only Claude agents + skills (need /mnt/services) ─
+# ─── server-only Claude agents (need /mnt/services) ─
 {{ if not (stat "/mnt/services") -}}
 .claude/agents/homelab-ops.md
-.claude/skills/add-service/
-.claude/skills/sablier/
 {{ end -}}
 # ─── personal-only Claude rules ──────────────────────────────
 {{ if not (has "personal" .profiles) -}}
