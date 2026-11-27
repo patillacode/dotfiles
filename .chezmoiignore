@@ -75,6 +75,21 @@ docs/
 {{ if not (has "work" .profiles) -}}
 .claude/rules/work.md
 .claude/skills/review/
+.claude/commands/morning.md
+.claude/commands/eod.md
+.claude/commands/daily-status.md
+.claude/commands/mrs.md
+.claude/commands/triage.md
+.claude/commands/note.md
+.claude/commands/weekly-update.md
+.claude/commands/resolve-code-review.md
+.claude/commands/assistant-help.md
+{{ end -}}
+# ─── server-only Claude agents + skills (need /mnt/services) ─
+{{ if not (stat "/mnt/services") -}}
+.claude/agents/homelab-ops.md
+.claude/skills/add-service/
+.claude/skills/sablier/
 {{ end -}}
 # ─── personal-only Claude rules ──────────────────────────────
 {{ if not (has "personal" .profiles) -}}
