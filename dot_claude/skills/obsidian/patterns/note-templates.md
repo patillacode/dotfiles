@@ -110,12 +110,24 @@ A project/feature write-up or spec generated while working in a repo.
 ```
 
 ## type: recipe
-Cooking recipe (matches the `recetas/` folder style).
+Cooking recipe. Extra frontmatter beyond the standard five, values defined in the
+"Recetas" section of `_meta/vault-guide.md`; `tags` is always `[recetas]`.
 
 ```markdown
-# {Title}
+---
+tags: [recetas]
+type: recipe
+created: 2026-06-05
+updated: 2026-06-05
+source: "https://youtu.be/ID"   # or "manual" / "conversation"
+raciones: "4"
+tiempo_total: 30                # integer minutes
+dificultad: media               # fácil | media | difícil
+categoria: [pollo]              # list; see vault-guide for allowed values
+electrodomestico: horno         # air-fryer | horno | fuego | ninguno
+---
 
-**Raciones:** {n}   **Tiempo:** {min}
+# {Title}
 
 ## Ingredientes
 - {...}
@@ -126,3 +138,5 @@ Cooking recipe (matches the `recetas/` folder style).
 ## Notas
 - {tweaks, substitutions}
 ```
+
+No `_index.md` entry needed for recipes: `recetas/recetas.base` lists them.
