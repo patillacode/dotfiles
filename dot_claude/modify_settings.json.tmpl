@@ -1,0 +1,83 @@
+#!/bin/bash
+# Merge repo-owned keys into the live ~/.claude/settings.json; every other key stays as Claude wrote it.
+# Repo-owned: scalars below, enabledPlugins, extraKnownMarketplaces (replaced);
+# permissions.allow and hooks (unioned, so tool-installed hooks like herdr/context-mode survive).
+cur=$(cat)
+[ -z "$cur" ] && cur='{}'
+
+base=$(cat <<'BASE_JSON'
+{
+{{- if has "work" .profiles }}
+  "model": "sonnet",
+  "alwaysThinkingEnabled": true,
+{{- else }}
+  "model": "opusplan",
+{{- end }}
+  "voiceEnabled": true,
+  "awaySummaryEnabled": false,
+  "preferredNotifChannel": "ghostty",
+  "statusLine": { "type": "command", "command": "bash ~/.claude/statusline-command.sh", "padding": 0 },
+  "enabledPlugins": {
+    "claude-code-setup@claude-plugins-official": true,
+    "claude-md-management@claude-plugins-official": true,
+    "code-simplifier@claude-plugins-official": true,
+    "commit-commands@claude-plugins-official": true,
+    "context-mode@context-mode": true,
+    "feature-dev@claude-plugins-official": true,
+    "figma@claude-plugins-official": true,
+    "github@claude-plugins-official": true,
+    "playwright@claude-plugins-official": true,
+    "ponytail@ponytail": true,
+    "pyright-lsp@claude-plugins-official": true,
+    "security-guidance@claude-plugins-official": true,
+    "skill-creator@claude-plugins-official": true,
+    "superpowers@claude-plugins-official": true,
+    "brag@brag": true,
+    "impeccable@impeccable": true{{ if has "work" .profiles }},
+    "coderabbit@claude-plugins-official": true,
+    "slack@claude-plugins-official": true,
+    "Notion@claude-plugins-official": true{{ end }}
+  },
+  "extraKnownMarketplaces": {
+    "context-mode": { "source": { "source": "github", "repo": "mksglu/context-mode" }, "autoUpdate": true },
+    "ponytail":     { "source": { "source": "github", "repo": "DietrichGebert/ponytail" }, "autoUpdate": true },
+    "brag":         { "source": { "source": "github", "repo": "latent-spaces/brag" }, "autoUpdate": true },
+    "impeccable":   { "source": { "source": "github", "repo": "pbakaus/impeccable" }, "autoUpdate": true }
+  },
+  "permissions": {
+    "allow": [
+      "Bash(git status:*)", "Bash(git log:*)", "Bash(git diff:*)", "Bash(git show:*)",
+      "Bash(rtk git status:*)", "Bash(rtk git log:*)", "Bash(rtk git diff:*)", "Bash(rtk git show:*)",
+      "Bash(rtk ls:*)", "Bash(rtk find:*)", "Bash(rtk grep:*)", "Bash(rtk read:*)",
+      "Bash(ls:*)", "Bash(rg:*)",
+      "Bash(chezmoi diff:*)", "Bash(chezmoi data:*)", "Bash(chezmoi managed:*)", "Bash(chezmoi source-path:*)",
+      "mcp__plugin_context-mode_context-mode__ctx_search"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      { "matcher": "Bash", "hooks": [
+        { "type": "command", "command": "~/.claude/hooks/rtk-rewrite.sh" },
+        { "type": "command", "command": "~/.claude/hooks/guard-destructive.sh" }
+      ] }
+    ],
+    "PostToolUse": [
+      { "matcher": "Edit|Write|MultiEdit", "hooks": [
+        { "type": "command", "command": "~/.claude/hooks/format-on-edit.sh" }
+      ] }
+    ]
+  }
+}
+BASE_JSON
+)
+
+jq --argjson base "$base" '
+  (. + ($base | del(.hooks, .permissions)))
+  | .permissions.allow = (((.permissions.allow // []) + $base.permissions.allow) | unique)
+  | reduce ($base.hooks | to_entries[]) as $e (.;
+      (.hooks[$e.key] // []) as $have
+      | ($have | map(.hooks[]?.command)) as $haveCmds
+      | .hooks[$e.key] = $have + [
+          $e.value[] | select(([.hooks[].command] | all(. as $c | $haveCmds | index($c) != null)) | not)
+        ])
+' <<<"$cur"
