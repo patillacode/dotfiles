@@ -26,6 +26,15 @@ Read `<GP>/skills/refine/SKILL.md` and follow its sections 1 (Collect the facts)
 the ticket ID. Print a short summary of the ticket: title, description, acceptance criteria, key
 decisions from comments. Keep the route (`build` or `inline`) for step 4.
 
+**Vault notes.** The Obsidian vault may hold notes on past work for this ticket or related ones.
+Look once, read-only: `find ~/syncthing/obsidian/work/nordhealth -name "<TICKET>*"` (ticket notes
+are named `<TICKET> - <Title>.md`) and `grep -rl "<TICKET>" ~/syncthing/obsidian/work/nordhealth`
+(also try the parent ticket's ID).
+Skip silently when the directory is missing or nothing matches. A note is past context, not the
+source of truth: the ticket and the code win. Use it for the briefing and to sharpen the grill's
+recommended answers, say so when you do ("vault note, not verified"), and never write its content
+into Linear or build's decision notes as fact.
+
 ## 2. Briefing
 
 The user context-switches often and may not remember the ticket. Reuse the ticket data from step 1.
@@ -68,6 +77,7 @@ Generate a polished HTML page using the structure below.
 6. **Key decisions from comments** — quote-styled callouts pulled from Linear comments
 7. **Code snippets** — current vs desired code, syntax-highlighted via Prism
 8. **Open decisions** — the decisions the grill is about to ask about (step 4)
+9. **Past work (vault)** — the vault notes found in step 1, each with its file name and a 1-line gist, labelled "past context, not verified" (skip when none)
 
 **Assets (CDN, loaded in `<head>`):**
 

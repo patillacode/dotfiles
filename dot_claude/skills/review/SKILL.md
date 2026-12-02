@@ -26,6 +26,12 @@ in the HTML report post, on my click. If `--comment` was typed, drop it and say 
 
 Pass `--high`, `--max` and `--spec <ticket>` through unchanged.
 
+The Obsidian vault may hold notes on past work for the ticket: `grep -rl "<TICKET>"
+~/syncthing/obsidian/work/nordhealth`. Read them once if any, as background for me only: to
+understand why the code looks as it does and to answer follow-ups. Skip silently when the
+directory is missing. They are not the source of truth. Never pass them to axis-review (not via
+`--decisions`), and never use one as the reason for a finding, a card or a comment.
+
 ## 2. Review
 
 Invoke `golden-path:review` with the target, the flags and `--headless`, and follow it in full.
