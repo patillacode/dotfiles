@@ -5,47 +5,34 @@ description: "Use when the user provides a Linear ticket ID (e.g. VFC-537, ENT-1
 
 # Work on Ticket
 
-Research a Linear ticket, explore the codebase, interview the user, and produce an implementation plan.
+A thin layer over `/golden-path:refine` and `/golden-path:build`. golden-path decides the route,
+grills, slices and builds. This skill adds a briefing (chat + HTML), the extra-context question,
+and a short grill for small tickets. Follow golden-path unchanged; do not add phases of your own.
 
-## Workflow
+`refine` and `build` cannot be invoked as skills, so read their `SKILL.md` and follow it. Find
+them once:
 
-```dot
-digraph work_on_ticket {
-  rankdir=TB;
-  "Ticket ID received" [shape=doublecircle];
-  "Phase 1: Ticket Research" [shape=box];
-  "Phase 2: Codebase Deep Dive" [shape=box];
-  "Phase 3: Context Gathering" [shape=box];
-  "Phase 4: Interview" [shape=box];
-  "Phase 5: Plan" [shape=box];
-
-  "Ticket ID received" -> "Phase 1: Ticket Research";
-  "Phase 1: Ticket Research" -> "Phase 2: Codebase Deep Dive";
-  "Phase 2: Codebase Deep Dive" -> "Phase 3: Context Gathering";
-  "Phase 3: Context Gathering" -> "Phase 4: Interview";
-  "Phase 4: Interview" -> "Phase 5: Plan";
-}
+```bash
+python3 -c "import json,pathlib; p=json.loads(pathlib.Path.home().joinpath('.claude/plugins/installed_plugins.json').read_text()); print(p['plugins']['golden-path@ai-resources'][0]['installPath'])"
 ```
 
-### Phase 1: Ticket Research
+`<GP>` below is that path; the skills are `<GP>/skills/refine/SKILL.md` and
+`<GP>/skills/build/SKILL.md`. If the key is missing, say golden-path isn't installed
+(`/plugin install golden-path@ai-resources`) and stop.
 
-1. Look up the ticket with Linear MCP `get_issue` tool
-2. Read comments with `list_comments` if any exist
-3. Present a summary to the user: title, description, acceptance criteria, key decisions from comments
+## 1. Collect and route
 
-### Phase 2: Codebase Deep Dive
+Read `<GP>/skills/refine/SKILL.md` and follow its sections 1 (Collect the facts) and 2 (Route) with
+the ticket ID. Print a short summary of the ticket: title, description, acceptance criteria, key
+decisions from comments. Keep the route (`build` or `inline`) for step 4.
 
-1. Use **Explore subagents** to trace relevant code paths, find affected files, understand existing patterns
-2. Identify related tests, utilities, and conventions that should be reused
-3. Build a mental map of the change surface — summarize findings to the user
+## 2. Briefing
 
-**Do this BEFORE asking questions.** Come with informed questions, not generic ones.
+The user context-switches often and may not remember the ticket. Reuse the ticket data from step 1.
+If the Mermaid diagram or affected-files list needs more than refine's scouting found, run one
+**Explore subagent** to trace the relevant code path. Do not re-fetch from Linear.
 
-### Phase 2.5: Briefing
-
-After the deep dive, present a **plain-language briefing** to get the user back up to speed AND generate a richer HTML version that auto-opens in the browser. The user context-switches frequently and may not remember the ticket details.
-
-#### Part A — Chat briefing
+### Part A — Chat briefing
 
 Print a short briefing to chat:
 
@@ -59,11 +46,9 @@ Example format:
 >
 > **What we want:** A single grouped SQL query that sums payments by type, so the report loads in 1 query instead of 200.
 
-This briefing flows into the interview phase.
+### Part B — HTML briefing
 
-#### Part B — HTML briefing
-
-Generate a polished HTML page using the structure below. Reuse Phase 1 Linear data and Phase 2 findings — do NOT re-fetch.
+Generate a polished HTML page using the structure below.
 
 **Steps:**
 
@@ -78,11 +63,11 @@ Generate a polished HTML page using the structure below. Reuse Phase 1 Linear da
 1. **Header** — ticket ID, title, status badge, anchor link to `https://linear.app/<workspace>/issue/<TICKET>`
 2. **TL;DR callout** — the same plain-language briefing from Part A, prominent
 3. **Before/After panels** — two side-by-side cards, "Before" tinted danger, "After" tinted success
-4. **Mermaid diagram** — call/data flow discovered in Phase 2 (real components, not generic boxes)
-5. **Affected files** — list of paths from Phase 2, each with a 1-line role
+4. **Mermaid diagram** — call/data flow found in the code (real components, not generic boxes)
+5. **Affected files** — list of paths, each with a 1-line role
 6. **Key decisions from comments** — quote-styled callouts pulled from Linear comments
 7. **Code snippets** — current vs desired code, syntax-highlighted via Prism
-8. **Phase 4 questions preview** — the questions you're about to ask in Phase 4
+8. **Open decisions** — the decisions the grill is about to ask about (step 4)
 
 **Assets (CDN, loaded in `<head>`):**
 
@@ -137,41 +122,30 @@ blockquote { border-left: 3px solid var(--accent); margin: 0; padding: 0.25rem 1
 
 Aesthetic: Linear/Stripe-style docs page. Generous whitespace, subtle borders, sans-serif body. Backgrounds are warm off-white in light mode and soft charcoal in dark mode — never pure `#ffffff` or `#000000`. The page should respect the OS color scheme via `prefers-color-scheme`.
 
-This HTML briefing helps the user re-load context quickly when picking the ticket back up later.
-
-### Phase 3: Context Gathering
+## 3. Extra context
 
 Ask the user:
 
 > "Do you have additional context from conversations, Slack, meetings, or design docs that would help?"
 
-Wait for their response before proceeding. If they say no, move on.
+Wait for their response. If they say no, move on. Anything they give goes into the grill below, so
+nothing is asked twice.
 
-### Phase 4: Thorough Interview
+## 4. Hand over to golden-path
 
-Ask questions **one at a time** using the `AskUserQuestion` tool with `options` for multiple-choice. This renders an interactive selection menu the user can click — never just print options as text.
+- **`inline` (big ticket).** Follow `<GP>/skills/refine/SKILL.md` section 3 in full: its scout,
+  grill, slices, scenarios, gate and Linear sub-tickets. The briefing and the extra-context
+  question are already done; do not repeat them. Its decisions land in the sub-ticket
+  descriptions. End as refine does.
+- **`build` (small ticket).** Refine is skipped and build has no grill, so grill only if the code
+  leaves a decision open. Skip this when nothing is open. Otherwise ask one question at a time,
+  each with your recommended answer, until none is left; use the `grilling` skill when it is
+  installed (as refine does), else `/grill-me`. Write down as an assumption only what the user
+  tells you to assume. Then do what refine says for this route: ask if they want to start
+  `/golden-path:build <TICKET_ID>` now. On yes, read `<GP>/skills/build/SKILL.md` and follow it,
+  and once its run has started, record each grill answer with
+  `run.py note <TICKET> --kind decision`.
 
-Cover these areas (skip any already answered by the ticket or context):
-
-- **Requirements gaps** — what the ticket doesn't specify
-- **Edge cases and error scenarios** — what could go wrong
-- **Approach trade-offs** — propose 2-3 options with a recommendation, ask which they prefer
-- **Testing strategy** — what level of testing is expected
-- **Scope concerns** — what's explicitly in/out
-
-Put context/explanation in the `question` field. Put concise choice labels in `options`. Always include a free-text option like "Other (I'll explain)" so the user isn't forced into predefined choices.
-
-When the user's answers are clear and consistent, move to Phase 5. Don't over-interview — 3-6 questions is typical.
-
-### Phase 5: Transition to Planning
-
-Invoke `superpowers:writing-plans` to formalize the implementation plan.
-
-The plan should reference specific files, functions, and patterns discovered in Phase 2.
-
-## Constraints
-
-- Do NOT create branches — user handles that
-- Do NOT auto-commit
-- Deep research BEFORE questions — never ask what you could have found in the code
-- Questions one at a time, multiple-choice when possible
+Linear holds the result. Do not write spec files into the repo, and do not post comments to the
+ticket for the grill. golden-path's own rules for branches, commits and pushes apply from the
+moment build starts, and never before.
