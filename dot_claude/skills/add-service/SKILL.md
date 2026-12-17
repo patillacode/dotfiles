@@ -89,6 +89,8 @@ Ask:
    - Infrastructure tab: Infrastructure
 
    Does a homepage widget exist? What icon? (`<service>.png` / `si-<service>.svg` / `mdi-...` / full URL)
+
+   **HQ dashboard tab** — ask this too. Read the current `sections` keys from `~/projects/patilla-dashboard/hq.yaml` and ask which one the service belongs in (recommend one), or `hide`. Anything not listed lands in "Other". See "HQ Dashboard" below.
 3. **Backup script needed?** — yes/no
 4. **Nginx subdomain?** — will it get a `<service>.patilla.es` domain via NPM? What's the subdomain?
 5. **Uptime Kuma monitor** — AutoKuma labels will be added to compose.yml so the monitor is created automatically. Confirm:
@@ -188,6 +190,7 @@ After all files are written, output a clean checklist:
 - [ ] Set CHANGE_ME values in /home/dvitto/services/<service>/.env
 - [ ] cd /home/dvitto/services/<service> && just up
 - [ ] Verify: docker ps | grep <service>
+- [ ] Merge the patilla-dashboard PR, then: cd ~/projects/patilla-dashboard && git switch main && git pull && just release <next-version> && just up
 [- [ ] Create proxy host in NPM: <service>.patilla.es → http://192.168.1.2:<port>]
 [- [ ] Add HOMEPAGE_VAR_<SERVICE>_KEY to /home/dvitto/services/homepage/.env and restart: cd /home/dvitto/services/homepage && just restart]
 [- AutoKuma labels added to compose.yml — monitor will be created automatically on `just up`]
@@ -200,6 +203,19 @@ After all files are written, output a clean checklist:
 Only include lines that are relevant to this specific service.
 
 **IMPORTANT — logrotate limitation:** Claude cannot edit `/etc/logrotate.d/backup-logs` directly (requires sudo). Always output the exact `sudo sed` command the user needs to run manually. Never attempt to write or edit that file.
+
+---
+
+## HQ Dashboard (run once the service is up)
+
+The favicon can only be fetched from a running service. In `~/projects/patilla-dashboard`:
+
+1. `git fetch && git switch -c launcher-<service> origin/main`. If the tree is dirty, stop and ask.
+2. In `hq.yaml`, add the app id to the chosen `sections` list (or to `hide`). The id is the lowercase, hyphenated `homepage.name` (Uptime Kuma -> `uptime-kuma`).
+3. Save the service's favicon (from its `<link rel="icon">` tags) as `icons/<id>.<ext>`: prefer the svg, else the apple-touch-icon png. Check it is an image (`file icons/<id>.*`). If the site has none, skip: the Homepage icon is used.
+4. `just test`, commit, push, and open a PR with `tea pr create`.
+
+`hq.yaml` and `icons/` are baked into the image, so nothing changes until the PR is merged and released (Phase 4 checklist).
 
 ---
 
