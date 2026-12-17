@@ -17,6 +17,14 @@ Host gitlab.com
     IdentityFile ~/.ssh/nordhealth.pub
     IdentitiesOnly yes
 
+# Work GitHub: same host, separate alias so the work key is offered
+Host github-nordhealth
+    HostName github.com
+    User git
+    IdentityAgent ~/Library/Containers/com.maxgoedjen.Secretive.SecretAgent/Data/socket.ssh
+    IdentityFile ~/.ssh/nordhealth.pub
+    IdentitiesOnly yes
+
 # Personal identity
 Host github.com
     HostName github.com
@@ -56,7 +64,7 @@ Host bars
     SetEnv TERM=xterm-256color
 
 # One Touch ID per host per 10 min instead of one per command
-Host gitlab.com github.com forgejo.patilla.es totoro ushuaia bars
+Host gitlab.com github.com github-nordhealth forgejo.patilla.es totoro ushuaia bars
     ControlMaster auto
     ControlPath ~/.ssh/sockets/%n-%p
     ControlPersist 30m

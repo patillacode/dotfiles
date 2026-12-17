@@ -143,4 +143,11 @@
 
 [includeIf "gitdir/i:~/projects/nordhealth/**"]
 	path = ~/.config/git/nordhealth
+
+# Work GitHub org goes through the work SSH key (see ~/.ssh/config). Global, not
+# in the includeIf above, because gitdir doesn't match during `git clone`.
+[url "git@github-nordhealth:nordhealth-veterinary/"]
+	insteadOf = "git@github.com:nordhealth-veterinary/"
+	insteadOf = "https://github.com/nordhealth-veterinary/"
+	insteadOf = "gh:nordhealth-veterinary/"
 {{- end }}
